@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HEMOVERSE: Ecos do Subsolo</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap');
+  :root{--cyan:#6fffe9;--pink:#ff4f9a;--gold:#ffd166;--dark:#090d1b}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(circle at 50% 15%,#202b50,#080b16 70%);color:#eafcff;font-family:'VT323',monospace;min-height:100vh;display:grid;place-items:center;padding:14px}
+  #shell{width:min(100%,1000px);border:3px solid #52618c;box-shadow:0 0 0 5px #10172c,0 0 35px #35e8d055;background:#0c1225;padding:12px}
+  header{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin:2px 4px 10px}
+  h1{font:14px 'Press Start 2P';color:var(--cyan);text-shadow:3px 3px #633b9a;margin:8px 0}
+  #subtitle{font-size:22px;color:#b8c8ef}
+  #gamebox{position:relative;border:3px solid #7e8cb6;background:#070b18;overflow:hidden}
+  canvas{display:block;width:100%;height:auto;image-rendering:pixelated;image-rendering:crisp-edges}
+  #hud{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:9px}
+  .stat{background:#151f39;border:1px solid #44547c;padding:7px;font-size:19px;min-width:0}
+  .stat b{display:block;font:9px 'Press Start 2P';color:var(--gold);margin-bottom:7px}
+  .bar{height:9px;background:#303a55;margin-top:5px;border:1px solid #637092}
+  .fill{height:100%;width:100%;background:var(--cyan)}
+  #help{font-size:20px;color:#c5d3f2;line-height:1.25;margin:10px 3px 2px}
+  #help strong{color:var(--gold)}
+  #overlay{position:absolute;inset:0;background:#050817eF;display:flex;align-items:center;justify-content:center;text-align:center;padding:18px}
+  #panel{max-width:600px}
+  #panel h2{font:16px 'Press Start 2P';color:var(--gold);line-height:1.6}
+  #panel p{font-size:25px;line-height:1.2}
+  button{font:11px 'Press Start 2P';color:#071321;background:var(--cyan);border:0;padding:14px 16px;cursor:pointer;box-shadow:4px 4px #287f88;margin:5px}
+  button:hover{background:#fff}
+  #touch{display:none;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+  #touch button{padding:12px 4px;font-size:10px}
+  @media(max-width:650px){#hud{grid-template-columns:repeat(2,1fr)}#touch{display:grid}h1{font-size:11px}}
+</style>
+</head>
+<body>
+<div id="shell">
+<header><div><h1>HEMOVERSE</h1><div id="subtitle">Ecos do Subsolo — Capítulo 01</div></div><div id="subtitle">8-BIT // BIOFANTASIA</div></header>
+<div id="gamebox">
+<canvas id="game" width="800" height="450"></canvas>
+<div id="overlay"><div id="panel">
+<h2>HEMOVERSE</h2>
+<p>O seu sangue guarda um universo. Desça até o Subsolo, desperte sua dobra elemental e descubra por que as células estão cantando sob a lua.</p>
+<p style="color:#6fffe9">WASD ou setas para mover · Espaço para atacar · Q para habilidade · E para invocar seu Stand</p>
+<button id="start">INICIAR JORNADA</button>
+</div></div>
+</div>
+<div id="hud">
+  <div class="stat"><b>HEMOGLOBINA</b><span id="hpText">100 / 100</span><div class="bar"><div id="hpBar" class="fill"></div></div></div>
+  <div class="stat"><b>ENERGIA</b><span id="energyText">100 / 100</span><div class="bar"><div id="energyBar" class="fill" style="background:#9b83ff"></div></div></div>
+  <div class="stat"><b>ESSÊNCIA</b><span id="xpText">0</span><div class="bar"><div id="xpBar" class="fill" style="background:#ffd166"></div></div></div>
+  <div class="stat"><b>FORMA</b><span id="elementText">ÁGUA · NÍVEL 1</span><div class="bar"><div id="elementBar" class="fill" style="background:#55aaff"></div></div></div>
+</div>
+<div id="help"><strong>CONTROLES:</strong> WASD/setas: mover · Espaço: ataque · Q: técnica elemental · E: Stand guardião · Shift: passo lunar. Colete glóbulos de essência, evite os parasitas e encontre a saída. <strong>DICA:</strong> cada essência recupera um pouco de energia.</div>
+<div id="touch">
+<button data-key="ArrowUp">▲</button><button data-key="Space">ATAQUE</button><button data-key="KeyQ">PODER</button><button data-key="KeyE">STAND</button>
+<button data-key="ArrowLeft">◀</button><button data-key="ArrowDown">▼</button><button data-key="ArrowRight">▶</button><button data-key="ShiftLeft">LUA</button>
+</div>
+</div>
+<script>
+(() => {
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+ctx.imageSmoothingEnabled=false;
+const W=800,H=450,T=25,cols=32,rows=18;
+const keys={};let running=false,gameOver=false,won=false,last=0,shake=0,frame=0;
+const map=[
+"################################",
+"#..............#...............#",
+"#..####........#......####.....#",
+"#..............#...............#",
+"#.....#####...........#........#",
+"#...........#..........#...##...#",
+"###.........#..............##...#",
+"#...........#....####...........#",
+"#..####..........#..............#",
+"#...........##...#......####....#",
+"#...........##..................#",
+"#......####...........#.........#",
+"#.....................#....###..#",
+"#..###...........####...........#",
+"#...........#...................#",
+"#...........#.............E.....#",
+"#...............................#",
+"################################"
+];
+let player, enemies, orbs, particles, projectiles, worldTime, standTimer, slashTimer, dashTimer, level;
+const rand=(a,b)=>Math.random()*(b-a)+a;
+function reset(){
+ player={x:75,y:75,r:9,hp:100,maxHp:100,en:100,maxEn:100,xp:0,lv:1,faceX:1,faceY:0,element:0,inv:0,step:0};
+ enemies=[];orbs=[];particles=[];projectiles=[];worldTime=0;standTimer=0;slashTimer=0;dashTimer=0;level=1;
+ for(let i=0;i<9;i++){let p=freeSpot();enemies.push({x:p.x,y:p.y,r:9,hp:35,max:35,speed:rand(27,42),phase:rand(0,6),hit:0});}
+ for(let i=0;i<12;i++){let p=freeSpot();orbs.push({x:p.x,y:p.y,r:5,pulse:rand(0,6)});}
+}
+function freeSpot(){let x,y,n=0;do{x=rand(2,29)*T+T/2;y=rand(2,15)*T+T/2;n++;}while((wall(x,y)||Math.hypot(x-75,y-75)<100)&&n<300);return{x,y};}
+function wall(x,y){let c=Math.floor(x/T),r=Math.floor(y/T);return !map[r]||map[r][c]==='#';}
+function moveBody(o,dx,dy){if(!wall(o.x+dx,o.y))o.x+=dx;if(!wall(o.x,o.y+dy))o.y+=dy;}
+function burst(x,y,color,n=8){for(let i=0;i<n;i++){let a=rand(0,Math.PI*2),s=rand(25,100);particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:rand(.25,.65),max:.65,color});}}
+function start(){reset();running=true;gameOver=false;won=false;document.getElementById('overlay').style.display='none';last=performance.now();requestAnimationFrame(loop);}
+document.getElementById('start').onclick=start;
+addEventListener('keydown',e=>{keys[e.code]=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='Space'&&!e.repeat)attack();if(e.code==='KeyQ'&&!e.repeat)power();if(e.code==='KeyE'&&!e.repeat)summon();});
+addEventListener('keyup',e=>keys[e.code]=false);
+document.querySelectorAll('#touch button').forEach(b=>{const k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;if(k==='Space')attack();if(k==='KeyQ')power();if(k==='KeyE')summon();});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false));});
+function attack(){
+ if(!running||gameOver||won||slashTimer>0)return;slashTimer=.23;
+ let a=Math.atan2(player.faceY,player.faceX),x=player.x+Math.cos(a)*23,y=player.y+Math.sin(a)*23;
+ burst(x,y,['#64d8ff','#ff824f','#a6ff70','#b58cff'][player.element],8);
+ enemies.forEach(e=>{if(Math.hypot(e.x-x,e.y-y)<32){e.hp-=player.element===1?24:18;e.hit=.15;burst(e.x,e.y,'#ff6396',4);if(e.hp<=0)killEnemy(e);}});
+}
+function killEnemy(e){enemies=enemies.filter(x=>x!==e);player.xp+=14;player.en=Math.min(player.maxEn,player.en+9);burst(e.x,e.y,'#8dffce',14);if(Math.random()<.7)orbs.push({x:e.x,y:e.y,r:5,pulse:0});if(player.xp>=player.lv*45){player.xp-=player.lv*45;player.lv++;player.maxHp+=8;player.hp=Math.min(player.maxHp,player.hp+18);player.maxEn+=8;player.en=player.maxEn;}}
+function power(){
+ if(!running||player.en<25||gameOver||won)return;player.en-=25;
+ const colors=['#56c9ff','#ff754e','#b4d76b','#a48bff','#f5e6a8'];
+ const col=colors[player.element],range=player.element===2?115:95;
+ burst(player.x,player.y,col,25);
+ if(player.element===0){ // maré: onda de água e recuperação
+   player.hp=Math.min(player.maxHp,player.hp+12);
+   enemies.slice().forEach(e=>{if(Math.hypot(e.x-player.x,e.y-player.y)<range){e.hp-=25;let dx=e.x-player.x,dy=e.y-player.y,d=Math.hypot(dx,dy)||1;moveBody(e,dx/d*35,dy/d*35);if(e.hp<=0)killEnemy(e);}});
+ }else if(player.element===1){ // fogo: explosão concentrada
+   enemies.slice().forEach(e=>{if(Math.hypot(e.x-player.x,e.y-player.y)<range){e.hp-=38;burst(e.x,e.y,col,8);if(e.hp<=0)killEnemy(e);}});
+ }else if(player.element===2){ // terra: escudo e impacto
+   player.inv=1.2;enemies.slice().forEach(e=>{if(Math.hypot(e.x-player.x,e.y-player.y)<range){e.hp-=30;if(e.hp<=0)killEnemy(e);}});
+ }else if(player.element===3){ // ar: rajada que afasta
+   enemies.forEach(e=>{let dx=e.x-player.x,dy=e.y-player.y,d=Math.hypot(dx,dy)||1;if(d<range){e.hp-=18;moveBody(e,dx/d*75,dy/d*75);if(e.hp<=0)killEnemy(e);}});
+ }else{ // dobra vital: pulso bioelétrico
+   enemies.forEach(e=>{if(Math.hypot(e.x-player.x,e.y-player.y)<range)e.hp-=22;});
+   enemies.slice().filter(e=>e.hp<=0).forEach(killEnemy);
+ }
+}
+function summon(){if(!running||player.en<18||standTimer>0||gameOver||won)return;player.en-=18;standTimer=5.5;burst(player.x,player.y,'#f7dc7d',18);}
+function update(dt){
+ worldTime+=dt;frame++;if(player.inv>0)player.inv-=dt;if(slashTimer>0)slashTimer-=dt;if(standTimer>0)standTimer-=dt;if(dashTimer>0)dashTimer-=dt;
+ let dx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),dy=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);
+ if(dx||dy){let l=Math.hypot(dx,dy);dx/=l;dy/=l;player.faceX=dx;player.faceY=dy;}
+ let speed=keys.ShiftLeft||keys.ShiftRight?220:115;
+ if((keys.ShiftLeft||keys.ShiftRight)&&dashTimer<=0&&(dx||dy)){dashTimer=.55;player.inv=.18;burst(player.x,player.y,'#e6d4ff',5);}
+ if(dx||dy)moveBody(player,dx*speed*dt,dy*speed*dt);
+ // parasitas perseguem; o Stand intercepta e golpeia
+ enemies.forEach(e=>{
+   let vx=player.x-e.x,vy=player.y-e.y,d=Math.hypot(vx,vy)||1;
+   let st=standTimer>0?Math.hypot(e.x-player.x,e.y-player.y):999;
+   if(standTimer>0&&st<85){e.hp-=dt*19;if(Math.random()<dt*5)burst(e.x,e.y,'#ffe58a',2);}
+   else if(d>17)moveBody(e,vx/d*e.speed*dt,vy/d*e.speed*dt);
+   if(d<17&&player.inv<=0){player.hp-=13*dt;shake=4;}
+ });
+ enemies.slice().filter(e=>e.hp<=0).forEach(killEnemy);
+ orbs.forEach(o=>{o.pulse+=dt; if(Math.hypot(o.x-player.x,o.y-player.y)<19){player.xp+=5;player.en=Math.min(player.maxEn,player.en+12);player.hp=Math.min(player.maxHp,player.hp+2);burst(o.x,o.y,'#75ffe1',7);o.got=true;}});
+ orbs=orbs.filter(o=>!o.got);
+ particles.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.94;p.vy*=.94;p.life-=dt;});particles=particles.filter(p=>p.life>0);
+ player.en=Math.min(player.maxEn,player.en+2.2*dt);
+ if(player.xp>=player.lv*45){player.xp-=player.lv*45;player.lv++;player.maxHp+=8;player.hp=Math.min(player.maxHp,player.hp+18);player.maxEn+=8;player.en=player.maxEn;}
+ // Saída no canto inferior direito
+ if(player.x>735&&player.y>365){won=true;finish(true);}
+ if(player.hp<=0){player.hp=0;gameOver=true;finish(false);}
+ updateHud();
+}
+function updateHud(){
+ const set=(id,v)=>document.getElementById(id).textContent=v;
+ document.getElementById('hpBar').style.width=(player.hp/player.maxHp*100)+'%';
+ document.getElementById('energyBar').style.width=(player.en/player.maxEn*100)+'%';
+ document.getElementById('xpBar').style.width=(player.xp/(player.lv*45)*100)+'%';
+ set('hpText',Math.ceil(player.hp)+' / '+player.maxHp);set('energyText',Math.floor(player.en)+' / '+player.maxEn);set('xpText','NÍVEL '+player.lv+' · '+Math.floor(player.xp)+' XP');
+ const names=['ÁGUA','FOGO','TERRA','AR','BIO'];
+ set('elementText',names[player.element]+' · NÍVEL '+player.lv);
+ document.getElementById('elementBar').style.width=((player.element+1)/5*100)+'%';
+}
+function finish(victory){
+ running=false;const panel=document.getElementById('panel');
+ panel.innerHTML=`<h2>${victory?'PORTAL DESBLOQUEADO!':'A SINFONIA FOI INTERROMPIDA'}</h2><p>${victory?'Você atravessou o primeiro setor do Hemoverse. As células reconheceram sua presença.':'Seu organismo precisa se reorganizar. Toda jornada ensina alguma coisa.'}</p><p>Inimigos derrotados: ${9-enemies.length} · Nível alcançado: ${player.lv}</p><button id="again">JOGAR NOVAMENTE</button>`;
+ document.getElementById('overlay').style.display='flex';document.getElementById('again').onclick=start;
+}
+function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h);}
+function draw(){
+ ctx.save();if(shake>0){ctx.translate(rand(-shake,shake),rand(-shake,shake));shake*=.85;}
+ rect(0,0,W,H,'#0b1022');
+ // tiled floor and walls
+ for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+   let x=c*T,y=r*T;
+   if(map[r][c]==='#'){rect(x,y,T,T,'#263453');rect(x+2,y+2,21,21,'#34476d');rect(x+3,y+3,5,3,'#7184aa');rect(x+3,y+20,19,2,'#17213a');}
+   else{rect(x,y,T,T,'#101b31');if((r+c)%2===0)rect(x+3,y+4,2,2,'#1b2a46');}
+ }
+ // distant glowing fungi
+ for(let i=0;i<18;i++){let x=(i*137+43)%790,y=(i*71+28)%420;if(!wall(x,y)){rect(x,y,3,5,'#315b72');rect(x-2,y-2,7,3,'#59b9a8');}}
+ // portal
+ rect(747,375,28,50,'#47336e');rect(752,380,18,40,'#a68cff');rect(756,384,10,32,'#e2c9ff');
+ // orbs
+ orbs.forEach(o=>{let p=Math.sin(o.pulse*5)*2;rect(o.x-5-p,o.y-5-p,10+p*2,10+p*2,'#49f5d0');rect(o.x-2,o.y-7,3,3,'#eaffff');});
+ // enemies, parasitic slugs
+ enemies.forEach(e=>{rect(e.x-10,e.y-5,20,12,'#7c3f8d');rect(e.x-7,e.y-9,14,8,'#b85eaa');rect(e.x-5,e.y-3,3,3,'#ffdf79');rect(e.x+3,e.y-3,3,3,'#ffdf79');rect(e.x-7,e.y+7,14,2,'#45234f');if(e.hit>0)e.hit-=.016;
+   rect(e.x-10,e.y-14,20,3,'#351d39');rect(e.x-10,e.y-14,20*Math.max(0,e.hp/e.max),3,'#ff668b');
+ });
+ // projectiles / particles
+ particles.forEach(p=>{ctx.globalAlpha=Math.max(0,p.life/p.max);rect(p.x,p.y,3,3,p.color);});ctx.globalAlpha=1;
+ // Stand: spectral dancer/guardian with moonwalk aura
+ if(standTimer>0){let sx=player.x-player.faceX*25,sy=player.y-player.faceY*25;
+   ctx.globalAlpha=.75;rect(sx-11,sy-20,22,36,'#d5c2ff');rect(sx-8,sy-28,16,12,'#f4e8ff');rect(sx-15,sy-8,30,5,'#8d77d5');rect(sx-8,sy+15,6,12,'#8d77d5');rect(sx+3,sy+15,6,12,'#8d77d5');ctx.globalAlpha=1;
+   ctx.strokeStyle='#ffe58a';ctx.lineWidth=2;ctx.beginPath();ctx.arc(sx,sy,29+Math.sin(worldTime*8)*3,0,Math.PI*2);ctx.stroke();
+ }
+ // player sprite
+ let px=player.x,py=player.y;
+ if(player.inv>0&&Math.floor(worldTime*20)%2===0)ctx.globalAlpha=.45;
+ rect(px-7,py-11,14,17,'#e8d9b4');rect(px-6,py-17,12,9,'#d99c74');rect(px-7,py-20,14,5,'#25233e');rect(px-9,py-1,6,9,'#55b9cf');rect(px+3,py-1,6,9,'#55b9cf');
+ rect(px+player.faceX*5-1,py-14+player.faceY*2,3,3,'#17172b');
+ ctx.globalAlpha=1;
+ // HUD hint in world
+ ctx.fillStyle='#9db0d5';ctx.font='13px VT323';ctx.fillText('SETOR 01: CAVERNAS HEMÁTICAS',14,20);
+ ctx.fillText('PORTAL →',735,360);
+ ctx.restore();
+}
+function loop(now){if(!running)return;let dt=Math.min((now-last)/1000,.033);last=now;update(dt);draw();requestAnimationFrame(loop);}
+reset();draw();
+})();
+</script>
+</body>
+</html>
